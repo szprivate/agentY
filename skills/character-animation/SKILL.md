@@ -83,7 +83,7 @@ Pick the model by its name; with one model in the scene the name can be left out
       clip; no clips = the whole shot). `"turntable"` alone only sets the camera up.
     - **Cameras and renders**: `"add_camera"` {name, position, look_at, fov, resolution, active},
       `"set_camera"` {camera, ...}, `"render"` {camera?, clip? or from / to, format mp4 / mov / webm / png,
-      shading original / clay / normal / wireframe, name}, `"playblast"` (the same, with the burnt-in HUD).
+      shading original (Standard) / original_wire (Standard + Wireframe) / clay / clay_wire / wireframe, name}, `"playblast"` (the same, with the burnt-in HUD).
     - **Keys**: `"key_set"` {item, prop position / rotation / scale / ..., frame, value, ease smooth / linear /
       hold, layer?}, `"key_delete"`, `"key_list"`. `"add_model"` {path} brings a file in.
     - **Layers**: `"layer_set"` {layer, weight / mute / solo / lock / mode}, `"layer_remove"`,
