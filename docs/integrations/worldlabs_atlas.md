@@ -89,6 +89,18 @@ camera); the result is noted under `chisel` in `world.json`. Files: `<world>/chi
 before the billed call (prompt, something to build on, mask needs a picture, log PNG needs `z_min`/`z_max`,
 `voxel_size` 0 - 0.4). Mock-tested only; not run live yet.
 
+## A world from a blockout (agent tool and viewer dialog)
+`atlas_chisel_world(name, prompt, views, style_image, voxel_size, voxel_grid, seed, num_steps, enhance_prompt,
+mesh_detail)` (`agenty_core/tools/atlas_chisel.py`) is "world from geometry": ONE `atlasChisel` task with a target
+frame per view (2 - 16), each a camera in the blockout's own space plus the blockout's depth from it, `returnDepth`
+on. The pictures and their depth become an ordinary Atlas world (`source: "chisel"` frames, `world.glb` in the first
+view's frame); `world.json` gets `scene_coords: true`, and `atlas_open_in_viewer` then places the world item at the
+first view's pose (`atlasOrient` set, so auto-orient leaves it), so it stands exactly on the blockout. A view Atlas
+answers without depth is meshed on the blockout's own depth (`depth_from: "blockout"`). The viewer's 3D space does
+it from the Atlas menu, "New world from the scene's geometry…": it renders the depth of the solid meshes from a
+ring of cameras (orbit around what the camera looks at, turn on the spot, or the scene's own cameras) and posts
+`engine: "chisel"` to `/agentY/atlas_create` (`src/utils/atlas_create_jobs.py`). Mock-tested only; not run live yet.
+
 ## Render a view (agent tool and viewer button)
 `atlas_render_view(world, camera, upscale=0|2|4, add_to_world, depth, fov, prompt)` (`agenty_core/tools/atlas_render.py`)
 asks `atlasGenerate` for ONE new picture at one target camera (1280 x 720 grid), with the 1 to 4 posed views nearest the

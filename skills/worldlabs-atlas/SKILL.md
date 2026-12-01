@@ -1,7 +1,7 @@
 ---
 name: worldlabs-atlas
 description: Make a 3D scene from a picture or a text prompt with World Labs Atlas (a depth mesh in the picture's camera), grow it with new views, use it as the set for render_camera_move, and render single new views of it from any camera (consistent backgrounds). Use for "turn this image into a 3D world with Atlas / World Labs", "make a courtyard world from a prompt", "extend the scene sideways", "image to Atlas world to camera move to control video", "same room from another angle", "a new shot of this background", "render this view with Atlas", "a full 360 environment", "make a Gaussian splat of this place", "splat from the Atlas views", "explorable 3D scene from this picture", "make a splat in Marble", "Marble world from these images", "make a world with Echo / SpAItial", "a second opinion on the world", "export the splat as SPZ / PLY", "splat to mesh".
-allowed-tools: atlas_create_world atlas_expand_world atlas_rebuild_world_mesh atlas_splat_to_mesh atlas_fetch atlas_list atlas_render_view atlas_chisel atlas_open_in_viewer atlas_capture_around atlas_views_to_splat train_splat splat_training_status marble_create_world marble_export echo_create_world echo_export render_camera_move show_in_viewer
+allowed-tools: atlas_create_world atlas_expand_world atlas_rebuild_world_mesh atlas_splat_to_mesh atlas_fetch atlas_list atlas_render_view atlas_chisel atlas_chisel_world atlas_open_in_viewer atlas_capture_around atlas_views_to_splat train_splat splat_training_status marble_create_world marble_export echo_create_world echo_export render_camera_move show_in_viewer
 ---
 
 # World Labs Atlas: picture or prompt -> 3D scene -> camera move
@@ -48,6 +48,11 @@ so say what you are about to spend (one call = one task) and do not loop.
      rendered with. `voxel_size` 0.05 - 0.15 loosens a rough blockout.
    - `style_image` matches a look; with `world` the nearest views go along as context so it stays the
      same place. Output lands in `chisel/` (under the world, or the Atlas root), on the canvas and in the viewer.
+   - A whole WORLD from a blockout: `atlas_chisel_world(name, prompt, views)` - 2 - 16 views of the blockout,
+     each `{camera_world, fov, depth_path, z_min, z_max}` (cameras in the blockout's space), painted in ONE task
+     so they agree; the result is an ordinary Atlas world that opens standing where the blockout is. The user
+     usually does this from the viewer (3D › Atlas › "New world from the scene's geometry…"), which renders
+     the depth from a ring of cameras itself; point them there rather than building views by hand.
    Keep each camera a believable step (a few metres, under ~60 degrees of turn) from an existing view:
    Atlas invents what no view showed, and a far jump drifts. For a far camera, step there with
    `add_to_world=true` renders, or `atlas_expand_world`.

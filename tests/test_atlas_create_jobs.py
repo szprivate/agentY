@@ -140,3 +140,46 @@ class EchoJobTests(unittest.TestCase):
         self.assertEqual(done["state"], "done")
         self.assertIn("mesh export failed: boom", done["message"])
         self.assertIn("no viewer", done["message"])
+
+
+class ChiselWorldJobTests(unittest.TestCase):
+    """The viewer's "New world from the scene's geometry": views of a blockout -> atlas_chisel_world."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.depths = []
+        for i in range(3):
+            p = os.path.join(self.tmp.name, f"d{i}.png")
+            open(p, "wb").write(b"png")
+            self.depths.append(p)
+
+    def views(self, n=3):
+        return [{"camera_world": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, i, 1.5, 6, 1], "fov": 40,
+                 "depth_path": self.depths[i], "z_min": 2, "z_max": 20} for i in range(n)]
+
+    def test_bad_chisel_requests(self):
+        jobs = AtlasCreateJobs(chisel=lambda **kw: "{}")
+        for body, frag in [({"views": self.views()}, "say what the place is"),
+                           ({"prompt": "a ruin", "views": self.views(1)}, "2 - 16"),
+                           ({"prompt": "a ruin", "views": [{**self.views(1)[0], "depth_path": "nope.png"}] * 2}, "depth"),
+                           ({"prompt": "a ruin", "views": [{**self.views(1)[0], "z_min": 5, "z_max": 1}] * 2}, "z_max"),
+                           ({"prompt": "a ruin", "views": [{**self.views(1)[0], "camera_world": [1, 2]}] * 2}, "16")]:
+            with self.assertRaises(ValueError) as cm:
+                jobs.start({"name": "w", "engine": "chisel", **body})
+            self.assertIn(frag, str(cm.exception))
+
+    def test_a_world_from_geometry_runs_chisel_and_opens_the_world(self):
+        seen, opened = {}, []
+        jobs = AtlasCreateJobs(create=lambda **kw: self.fail("plain Atlas must not run"),
+                               chisel=lambda **kw: seen.update(kw) or json.dumps({"world_dir": "C:/a/court",
+                                                                                   "glb": "g", "frames": [1, 2, 3]}),
+                               open_world=lambda w: opened.append(w) or json.dumps({"tab": "previz:atlas_court"}))
+        job = jobs.start({"name": "court", "engine": "chisel", "prompt": "a cloister", "views": self.views(),
+                          "voxel_size": 0.9, "seed": "7", "mesh_detail": 8})
+        done = wait(jobs, job["id"])
+        self.assertEqual((done["state"], done["tab"], done["frames"]), ("done", "previz:atlas_court", 3))
+        self.assertEqual(len(seen["views"]), 3)
+        self.assertEqual(seen["views"][2]["camera_world"][12], 2.0)
+        self.assertEqual((seen["voxel_size"], seen["seed"], seen["mesh_detail"]), (0.4, 7, 8))
+        self.assertEqual(opened, ["C:/a/court"])

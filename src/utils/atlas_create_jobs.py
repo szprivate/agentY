@@ -12,6 +12,11 @@ serves); this side checks again that each one is a file.
 ``engine`` picks the generator: "atlas" (default) or "echo" - SpAItial Echo, the second world generator
 (``agenty_core.tools.spaitial_echo``): one picture, a 360 panorama or a prompt -> a Gaussian-splat world,
 opened in the viewer's 3D space by the core function itself.
+
+"chisel" (the viewer's "New world from the scene's geometry"): a world from a 3D blockout - the views'
+cameras (three.js matrices in the blockout's space) and the blockout's depth from each (log-depth PNGs the
+viewer wrote, with z_min / z_max) -> core's ``atlas_chisel_world``, then opened like an Atlas world (where
+the blockout is).
 """
 from __future__ import annotations
 
@@ -29,7 +34,8 @@ logger = logging.getLogger(__name__)
 MAX_JOBS = 20
 MAX_IMAGES = 8
 _ASPECTS = ("16:9", "9:16", "4:3", "3:4", "1:1")
-ENGINES = ("atlas", "echo")
+ENGINES = ("atlas", "echo", "chisel")
+MIN_VIEWS, MAX_VIEWS = 2, 16
 ECHO_MODELS = ("echo-2", "echo-hq")
 ECHO_MESH = ("", "mesh", "mesh-simplified")
 
@@ -41,6 +47,9 @@ def _clean(body) -> dict:
     if not name:
         raise ValueError("give the world a name")
     prompt = str(body.get("prompt") or "").strip()[:2000]
+    engine = str(body.get("engine") or "atlas").lower()
+    if engine == "chisel":
+        return _clean_chisel(body, name, prompt)
     imgs = [str(p) for p in (body.get("image_paths") or []) if str(p or "").strip()]
     if len(imgs) > MAX_IMAGES:
         raise ValueError(f"at most {MAX_IMAGES} pictures")
@@ -49,9 +58,8 @@ def _clean(body) -> dict:
             raise ValueError(f"no such picture: {os.path.basename(p)}")
     if not imgs and not prompt:
         raise ValueError("describe the place, or add a picture of it")
-    engine = str(body.get("engine") or "atlas").lower()
     if engine not in ENGINES:
-        raise ValueError("engine is atlas or echo")
+        raise ValueError("engine is atlas, echo or chisel")
     if engine == "echo":
         if len(imgs) > 1:
             raise ValueError("Echo makes a world from ONE picture (or a panorama, or words)")
@@ -79,9 +87,62 @@ def _clean(body) -> dict:
             "mesh_detail": detail, "open_in_viewer": body.get("open_in_viewer", True) is not False}
 
 
+def _num(v, what):
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        raise ValueError(f"{what} must be a number")
+    if x != x or x in (float("inf"), float("-inf")):
+        raise ValueError(f"{what} must be a number")
+    return x
+
+
+def _clean_chisel(body: dict, name: str, prompt: str) -> dict:
+    """A world from the scene's geometry: the views the viewer rendered (checked again here)."""
+    if not prompt:
+        raise ValueError("say what the place is (the geometry gives the layout, the words the look)")
+    views = body.get("views")
+    if not isinstance(views, list) or not (MIN_VIEWS <= len(views) <= MAX_VIEWS):
+        raise ValueError(f"a world from geometry needs {MIN_VIEWS} - {MAX_VIEWS} views")
+    out = []
+    for i, v in enumerate(views):
+        if not isinstance(v, dict):
+            raise ValueError("bad view")
+        cw = v.get("camera_world")
+        if not isinstance(cw, list) or len(cw) != 16:
+            raise ValueError(f"view {i + 1}: camera_world must be 16 numbers")
+        d = str(v.get("depth_path") or "")
+        if not os.path.isfile(d):
+            raise ValueError(f"view {i + 1}: no depth map")
+        zmin, zmax = _num(v.get("z_min"), "z_min"), _num(v.get("z_max"), "z_max")
+        if not zmax > zmin > 0:
+            raise ValueError(f"view {i + 1}: z_max > z_min > 0")
+        out.append({"camera_world": [_num(x, "camera_world") for x in cw], "fov": _num(v.get("fov") or 50, "fov"),
+                    "depth_path": d, "z_min": zmin, "z_max": zmax})
+    style = str(body.get("style_image") or "")
+    if style and not os.path.isfile(style):
+        raise ValueError("no such style picture")
+    voxel = min(max(_num(body.get("voxel_size") or 0.0, "voxel_size"), 0.0), 0.4)
+    try:
+        seed = int(body.get("seed") if body.get("seed") not in (None, "") else -1)
+    except (TypeError, ValueError):
+        raise ValueError("seed must be a whole number")
+    try:
+        detail = int(body.get("mesh_detail") or 4)
+    except (TypeError, ValueError):
+        raise ValueError("mesh_detail must be a number")
+    if detail not in (2, 4, 8):
+        raise ValueError("mesh_detail is 2, 4 or 8")
+    return {"engine": "chisel", "name": name, "prompt": prompt, "views": out, "style_image": style,
+            "voxel_size": voxel, "seed": seed if seed >= 0 else -1,
+            "enhance_prompt": body.get("enhance_prompt", True) is not False, "mesh_detail": detail,
+            "open_in_viewer": body.get("open_in_viewer", True) is not False}
+
+
 class AtlasCreateJobs:
     def __init__(self, create: Optional[Callable[..., str]] = None, open_world: Optional[Callable[..., str]] = None,
-                 create_echo: Optional[Callable[..., str]] = None):
+                 create_echo: Optional[Callable[..., str]] = None, chisel: Optional[Callable[..., str]] = None):
+        self._chisel_fn = chisel
         self._create_fn = create
         self._open_fn = open_world
         self._echo_fn = create_echo
@@ -93,6 +154,12 @@ class AtlasCreateJobs:
             return self._create_fn(**kw)
         from agenty_core.tools.worldlabs_atlas import atlas_create_world
         return atlas_create_world(**kw)
+
+    def _chisel(self, **kw) -> str:
+        if self._chisel_fn is not None:
+            return self._chisel_fn(**kw)
+        from agenty_core.tools.atlas_chisel import atlas_chisel_world
+        return atlas_chisel_world(**kw)
 
     def _create_echo(self, **kw) -> str:
         if self._echo_fn is not None:
@@ -111,7 +178,9 @@ class AtlasCreateJobs:
         with self._lock:
             if any(j["state"] == "running" and j["name"].lower() == args["name"].lower() for j in self._jobs.values()):
                 raise ValueError(f"a world named '{args['name']}' is already being made")
-        if args["engine"] == "echo":
+        if args["engine"] == "chisel":
+            phase = f"Atlas is painting the blockout from {len(args['views'])} cameras"
+        elif args["engine"] == "echo":
             phase = (f"Echo is building the world (about {'an hour' if args['model'] == 'echo-hq' else '8 minutes'})")
         else:
             phase = "Atlas is placing the pictures in 3D" if args["image_paths"] else "Atlas is painting the place"
@@ -136,8 +205,13 @@ class AtlasCreateJobs:
             if args["engine"] == "echo":
                 self._work_echo(job, args)
                 return
-            raw = self._create(name=args["name"], prompt=args["prompt"], image_paths=args["image_paths"] or None,
-                               aspect_ratio=args["aspect_ratio"], mesh_detail=args["mesh_detail"])
+            if args["engine"] == "chisel":
+                raw = self._chisel(name=args["name"], prompt=args["prompt"], views=args["views"],
+                                   style_image=args["style_image"], voxel_size=args["voxel_size"], seed=args["seed"],
+                                   enhance_prompt=args["enhance_prompt"], mesh_detail=args["mesh_detail"])
+            else:
+                raw = self._create(name=args["name"], prompt=args["prompt"], image_paths=args["image_paths"] or None,
+                                   aspect_ratio=args["aspect_ratio"], mesh_detail=args["mesh_detail"])
             try:
                 res = json.loads(raw)
             except (TypeError, ValueError):
