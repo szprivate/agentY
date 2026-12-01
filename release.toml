@@ -3,22 +3,22 @@
 #
 # Each sibling repository carries the same tag, and its `stable` branch points
 # at the commit named here.
-version = "1.37.0"
-date = "2026-11-30"
+version = "1.38.0"
+date = "2026-12-01"
 via = "actions"
 
 [repos."agentY-core"]
-tag = "v1.37.0"
-commit = "255bb17ba2d8352c06c56bec65d5bbfb59ae808e"
+tag = "v1.38.0"
+commit = "09ad81ca84c7a905c06c0654fc973cb3a81ab579"
 
 [repos."agentY-comfyuiConnect"]
-tag = "v1.37.0"
+tag = "v1.38.0"
 commit = "82c07ec1a48f4a691411485ec2184ba92a7ec6f5"
 
 [repos."agentY-mcp"]
-tag = "v1.37.0"
-commit = "34e097c1b3b9baf608407a9166a9d424cee96144"
+tag = "v1.38.0"
+commit = "3696883994e3fecf1b2b6c815ab857fa49c81f7c"
 
 [repos."ComfyUI-ImageViewer"]
-tag = "v1.37.0"
-commit = "84e98ec50aa2f1c3ef5c4b80dbaba13d1fc9ee8b"
+tag = "v1.38.0"
+commit = "7efa1bd90ddd0e94de00184ef31f3984b4335821"
