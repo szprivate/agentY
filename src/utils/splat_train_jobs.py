@@ -46,7 +46,9 @@ def _clean(body) -> dict:
     steps = QUALITY.get(str(body.get("quality") or ""), None) or num("steps", 30000, 500, 100000)
     return {"dataset": dataset, "name": name, "steps": steps,
             "max_splats": num("max_splats", 3000000, 100000, 10000000), "sh_degree": num("sh_degree", 3, 0, 3),
-            "free_vram": body.get("free_vram", True) is not False}
+            "free_vram": body.get("free_vram", True) is not False,
+            "where": "farm" if str(body.get("where") or "").lower() == "farm" else "local",
+            "machine": re.sub(r"[^A-Za-z0-9_\-]+", "", str(body.get("machine") or ""))[:40]}
 
 
 class SplatTrainJobs:
@@ -70,7 +72,7 @@ class SplatTrainJobs:
             if any(j["state"] == "running" and j["name"] == args["name"] for j in self._jobs.values()):
                 raise ValueError(f"a splat called {args['name']} is already training")
         job = {"id": uuid.uuid4().hex[:12], "state": "running", "phase": "Starting", "stage": "starting",
-               "name": args["name"], "dataset": args["dataset"], "steps": args["steps"], "created": time.time(),
+               "name": args["name"], "dataset": args["dataset"], "steps": args["steps"], "where": args["where"], "created": time.time(),
                "message": "", "result": None, "status": {}}
         with self._lock:
             self._jobs[job["id"]] = job
@@ -88,8 +90,9 @@ class SplatTrainJobs:
         st = self.core()
         try:
             try:
+                extra = {"where": "farm", "machine": args["machine"]} if args["where"] == "farm" else {}
                 st.start_training(args["dataset"], args["name"], args["steps"], args["max_splats"],
-                                  args["sh_degree"], args["free_vram"])
+                                  args["sh_degree"], args["free_vram"], **extra)
             except st.SplatError as exc:
                 job.update(state="error", message=str(exc), error_kind=exc.kind)
                 return
@@ -113,9 +116,18 @@ class SplatTrainJobs:
                 job["stage"] = out.get("stage") or "training"
                 if job["stage"] == "posing":
                     job["phase"] = out.get("message") or "Finding the cameras"
+                elif job["stage"] == "uploading":
+                    job["phase"] = out.get("message") or "Sending the pictures to the Farm"
                 else:
-                    job["phase"] = f"Training: step {out.get('step') or 0:,} of {out.get('steps') or args['steps']:,}"
+                    on = " on the Farm" if args["where"] == "farm" else ""
+                    job["phase"] = (f"Training{on}: step {out.get('step') or 0:,} of "
+                                    f"{out.get('steps') or args['steps']:,}")
                 self._sleep(POLL_S)
+        except TypeError as exc:
+            if "where" not in str(exc):
+                raise
+            job.update(state="error", message="Training on the Farm needs a newer agentY: update it and restart.",
+                       error_kind="dependency")
         except Exception as exc:  # noqa: BLE001
             logger.exception("splat training job failed")
             job.update(state="error", message=f"{type(exc).__name__}: {exc}")
@@ -141,7 +153,7 @@ class SplatTrainJobs:
 
     def public(self, job: dict) -> dict:
         out = {k: job.get(k) for k in ("id", "state", "phase", "stage", "message", "error_kind", "name", "dataset",
-                                       "steps", "log_tail")}
+                                       "steps", "log_tail", "where")}
         out["elapsed"] = round(time.time() - job["created"], 1)
         s = job.get("status") or {}
         for k in ("step", "eta_s"):

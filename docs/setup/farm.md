@@ -64,6 +64,21 @@ a RunPod one and deletes one no machine uses.
 Every rented machine gets its own token, and the farm image answers only requests that carry it. *Open ComfyUI* on
 a machine card opens it with the token. A machine added by address uses the token you give it, if any.
 
+## Gaussian splats
+
+The farm image also carries Brush (v0.3.0, Apache-2.0) and the Vulkan loader, so a Gaussian splat can train on a
+rented GPU: "Train on: Farm" in the 3D space's Train Gaussian splat dialog, or the agent's `train_splat` with
+`on_farm`. The cameras are found on your computer first (CPU); then the pictures (about 0.3 MB each at 1600 px) go
+to the cheapest ready machine that has nothing to do, Brush trains there, and the splat is downloaded back. While
+it trains the machine takes no renders and is not stopped as idle. Stop in the dialog stops Brush on the machine.
+
+* A machine must be **ready** in the Farm space first; the training does not rent one.
+* Machines rented before this image change have no Brush: rent a new one.
+* Brush reaches the GPU through Vulkan, so the image sets `NVIDIA_DRIVER_CAPABILITIES=all`. Not yet tried on a
+  real vast.ai or RunPod machine.
+* Helper routes: `/farm/splat/upload`, `/farm/splat/start`, `/farm/splat`, `/farm/splat/files`,
+  `/farm/splat/file`, `/farm/splat/stop`, `/farm/splat/clean` (token as for every request).
+
 ## Not covered yet
 
 Custom nodes the image does not have are not installed; *Check workflow* on a machine card lists what is missing.

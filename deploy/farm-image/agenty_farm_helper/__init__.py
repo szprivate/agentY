@@ -13,13 +13,25 @@
   place, so downloads land on the storage and the next machine finds them there. ``GET /farm/models`` lists the
   model files on it (``folder``, ``name``, ``bytes``).
 
+* Gaussian splats (Brush, at ``BRUSH_PATH``): ``POST /farm/splat/upload?job=<name>`` takes a tar of a Nerfstudio
+  dataset (transforms.json, images, points.ply), ``POST /farm/splat/start`` ``{"job", "args": [Brush flags]}``
+  trains it on the GPU, ``GET /farm/splat?job=<name>&log_from=<bytes>`` reports state, new log text, the eval and
+  export steps so far, ``GET /farm/splat/file?job=<name>&name=export_7000.ply`` hands a result back,
+  ``POST /farm/splat/stop`` and ``POST /farm/splat/clean`` ``{"job"}`` stop it and remove its files. Only
+  Brush's training flags are accepted, never a path or a program.
+
 It registers no nodes. Only https URLs are fetched; HF_TOKEN, when set on the machine, is sent to huggingface.co.
 """
 from __future__ import annotations
 
+import asyncio
 import hmac
 import logging
 import os
+import re
+import shutil
+import subprocess
+import tarfile
 import threading
 import time
 import urllib.request
@@ -220,4 +232,193 @@ async def farm_models(request):
 
 @routes.get("/farm/helper")
 async def farm_helper(request):
-    return web.json_response({"ok": True, "version": 2, "token": bool(TOKEN), "models_dir": MODELS_DIR})
+    return web.json_response({"ok": True, "version": 3, "token": bool(TOKEN), "models_dir": MODELS_DIR,
+                              "splat": Path(BRUSH).is_file()})
+
+
+# ── Gaussian splat training ──────────────────────────────────────────────────
+SPLAT_DIR = Path(os.environ.get("FARM_SPLAT_DIR", "/tmp/agenty_splats"))
+BRUSH = os.environ.get("BRUSH_PATH", "/opt/brush/brush_app")
+SPLAT_FLAGS = {"--total-steps", "--max-splats", "--sh-degree", "--export-every", "--eval-split-every", "--eval-every"}
+SPLAT_SWITCHES = {"--eval-save-to-disk"}
+_NUMBER = re.compile(r"^\d+(\.\d+)?$")
+_JOB = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+_splats: dict = {}            # job -> {"proc": Popen, "stopped": bool}
+
+
+def _splat_dir(job: str) -> Path:
+    if not _JOB.match(job or ""):
+        raise ValueError(f"bad job name {job!r}")
+    return SPLAT_DIR / job
+
+
+def _splat_args(args) -> list:
+    out, it = [], iter(list(args or []))
+    for a in it:
+        a = str(a)
+        if a in SPLAT_SWITCHES:
+            out.append(a)
+        elif a in SPLAT_FLAGS:
+            v = str(next(it, ""))
+            if not _NUMBER.match(v):
+                raise ValueError(f"{a} needs a number, not {v!r}")
+            out += [a, v]
+        else:
+            raise ValueError(f"Brush flag {a!r} is not allowed here")
+    return out
+
+
+def _splat_running(job: str) -> bool:
+    s = _splats.get(job)
+    return bool(s and s["proc"].poll() is None)
+
+
+def _steps_of(out: Path, prefix: str) -> list:
+    steps = []
+    if out.is_dir():
+        for p in out.iterdir():
+            tail = p.stem[len(prefix):] if p.name.startswith(prefix) else ""
+            if tail.isdigit():
+                steps.append(int(tail))
+    return sorted(steps)
+
+
+def _unpack(tar_path: Path, dest: Path) -> int:
+    with tarfile.open(tar_path) as tf:
+        try:
+            tf.extractall(dest, filter="data")          # refuses absolute paths, .. and links out of dest
+        except TypeError:                                 # Python without extraction filters
+            for m in tf.getmembers():
+                p = (dest / m.name).resolve()
+                if not str(p).startswith(str(dest.resolve())) or m.issym() or m.islnk():
+                    raise ValueError(f"bad entry {m.name!r} in the upload")
+            tf.extractall(dest)
+        return sum(1 for m in tf.getmembers() if m.isfile())
+
+
+@routes.post("/farm/splat/upload")
+async def farm_splat_upload(request):
+    try:
+        jd = _splat_dir(request.query.get("job", ""))
+    except ValueError as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+    if _splat_running(jd.name):
+        return web.json_response({"error": f"{jd.name} is training"}, status=409)
+    shutil.rmtree(jd, ignore_errors=True)
+    (jd / "data").mkdir(parents=True)
+    tar_path = jd / "upload.tar"
+    with open(tar_path, "wb") as fh:
+        async for chunk in request.content.iter_chunked(1 << 20):
+            fh.write(chunk)
+    try:
+        n = await asyncio.get_running_loop().run_in_executor(None, _unpack, tar_path, jd / "data")
+    except Exception as exc:  # noqa: BLE001
+        shutil.rmtree(jd, ignore_errors=True)
+        return web.json_response({"error": f"could not unpack the pictures: {exc}"}, status=400)
+    tar_path.unlink(missing_ok=True)
+    return web.json_response({"ok": True, "files": n})
+
+
+@routes.post("/farm/splat/start")
+async def farm_splat_start(request):
+    body = await request.json()
+    try:
+        jd = _splat_dir(str((body or {}).get("job") or ""))
+        args = _splat_args((body or {}).get("args"))
+    except ValueError as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+    if not (jd / "data").is_dir():
+        return web.json_response({"error": f"nothing uploaded for {jd.name}"}, status=404)
+    if _splat_running(jd.name):
+        return web.json_response({"error": f"{jd.name} is training"}, status=409)
+    if not Path(BRUSH).is_file():
+        return web.json_response({"error": "this machine's image has no Brush; rent one from the current farm image"},
+                                 status=501)
+    out = jd / "out"
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir()
+    log_fh = open(jd / "brush.log", "wb")
+    proc = subprocess.Popen([BRUSH, str(jd / "data"), *args, "--export-path", str(out)], stdin=subprocess.DEVNULL,
+                            stdout=log_fh, stderr=subprocess.STDOUT, cwd=str(jd))
+    log_fh.close()
+    _splats[jd.name] = {"proc": proc, "stopped": False}
+    log.info("agentY farm helper: training splat %s", jd.name)
+    return web.json_response({"ok": True})
+
+
+@routes.get("/farm/splat")
+async def farm_splat_state(request):
+    try:
+        jd = _splat_dir(request.query.get("job", ""))
+    except ValueError as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+    s = _splats.get(jd.name)
+    if not s:
+        state, rc = "none", None
+    else:
+        rc = s["proc"].poll()
+        state = "running" if rc is None else "stopped" if s["stopped"] else "done" if rc == 0 else "failed"
+    text, size = "", 0
+    try:
+        start = max(0, int(request.query.get("log_from") or 0))
+        with open(jd / "brush.log", "rb") as fh:
+            fh.seek(0, 2)
+            size = fh.tell()
+            fh.seek(min(start, size) if size - start < (256 << 10) else size - (256 << 10))
+            text = fh.read().decode("utf-8", "replace")
+    except (OSError, ValueError):
+        pass
+    out = jd / "out"
+    return web.json_response({"state": state, "rc": rc, "log": text, "log_size": size,
+                              "evals": _steps_of(out, "eval_"), "exports": _steps_of(out, "export_")})
+
+
+@routes.get("/farm/splat/file")
+async def farm_splat_file(request):
+    try:
+        out = (_splat_dir(request.query.get("job", "")) / "out").resolve()
+    except ValueError as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+    p = (out / request.query.get("name", "")).resolve()
+    if out not in p.parents or not p.is_file():
+        return web.json_response({"error": "no such file"}, status=404)
+    return web.FileResponse(p)
+
+
+@routes.get("/farm/splat/files")
+async def farm_splat_files(request):
+    try:
+        out = (_splat_dir(request.query.get("job", "")) / "out").resolve()
+    except ValueError as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+    files = [str(p.relative_to(out)).replace("\\", "/") for p in out.rglob("*") if p.is_file()] if out.is_dir() else []
+    return web.json_response({"files": sorted(files)})
+
+
+@routes.post("/farm/splat/stop")
+async def farm_splat_stop(request):
+    body = await request.json()
+    try:
+        job = _splat_dir(str((body or {}).get("job") or "")).name
+    except ValueError as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+    s = _splats.get(job)
+    if s and s["proc"].poll() is None:
+        s["stopped"] = True
+        s["proc"].kill()
+        return web.json_response({"stopped": True})
+    return web.json_response({"stopped": False})
+
+
+@routes.post("/farm/splat/clean")
+async def farm_splat_clean(request):
+    body = await request.json()
+    try:
+        jd = _splat_dir(str((body or {}).get("job") or ""))
+    except ValueError as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+    if _splat_running(jd.name):
+        return web.json_response({"error": f"{jd.name} is training"}, status=409)
+    shutil.rmtree(jd, ignore_errors=True)
+    _splats.pop(jd.name, None)
+    return web.json_response({"ok": True})
