@@ -5338,6 +5338,25 @@ def _build_app():
         except ValueError as exc:
             return jsonify({"ok": False, "error": str(exc)}), 400
 
+    # A Gaussian splat trained locally from a Dataset's pictures (the viewer's 3D World menu "Train Gaussian
+    # splat…", through ComfyUI): COLMAP finds the cameras, Brush trains; the core function train_splat runs.
+    from src.utils.splat_train_jobs import SplatTrainJobs as _SplatTrainJobs
+    _splat_train_jobs = _SplatTrainJobs()
+
+    @app.route("/agentY/splat_train", methods=["GET", "POST", "OPTIONS"])
+    def splat_train_route():
+        if request.method == "OPTIONS":
+            return "", 204
+        if request.method == "GET":
+            job = _splat_train_jobs.get(request.args.get("id") or "")
+            if job is None:
+                return jsonify({"error": "unknown job"}), 404
+            return jsonify(_splat_train_jobs.public(job))
+        try:
+            return jsonify({"ok": True, **_splat_train_jobs.start(request.get_json(silent=True))})
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 400
+
     # An Atlas world's mesh built again from its depth maps (the viewer's Atlas menu "Rebuild mesh", through
     # ComfyUI): offline, no cost. See src.utils.atlas_rebuild.
     @app.route("/agentY/atlas_rebuild", methods=["POST", "OPTIONS"])

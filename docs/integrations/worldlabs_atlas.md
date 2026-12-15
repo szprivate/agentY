@@ -221,6 +221,19 @@ view through the first training camera. `splat_training_status(name)` checks on 
 outlived the call. A COLMAP or Nerfstudio folder works as `source` too. It uses every view it is given: leave
 out the ones `atlas_views_to_splat(dry_run=True)` reports.
 
+**From pictures without cameras.** `source` can also be a Dataset of the ComfyUI Image Viewer (its name; set up
+in the viewer's Dataset tab) or a folder of pictures. Their cameras are found first with COLMAP through
+[pycolmap](https://pypi.org/project/pycolmap/) (BSD-3, installed by `requirements.txt`; `agenty_core/tools/splat_images.py`):
+features on the CPU, every pair matched up to 200 pictures (above that, neighbours in name order, so keep a big
+set in shooting order), incremental mapping, the biggest model undistorted. The dataset is written in the same
+frame as an Atlas world's (Y up from the cameras' mean up, centred, median camera-to-scene distance 4), so the
+cleanup and the viewer's training camera work the same. Posing and Brush run in one background child
+(`agenty_core/tools/splat_pipeline.py`); `splat_training_status` reports `stage` "posing" or "training". A Dataset
+item's uncropped `original` is used when it still exists. Needs 8+ pictures, better 40-200 that overlap, taken
+all round; frames of a slow walk-round film work well. The viewer's 3D space starts this from its World menu
+("Train Gaussian splat…") through the host route `/agentY/splat_train` (`src/utils/splat_train_jobs.py`).
+Measured (2026-12-15, cloud CPU): 32 rendered pictures at 640x480 posed in 31 s, all 32 placed.
+
 Measured (2026-10-21, RTX 5090, 41 views at 1280x720): 3,000 steps in 1 min 42 s (2.3 M splats), 30,000 steps
 about 30 min with ComfyUI's models still on the GPU (free them: the tool does). The restaurant from one picture:
 people removed with Qwen-Image-Edit 2511, 41 views, splat holds up all round; mirrors and window glass smear.

@@ -146,6 +146,10 @@ numpy>=1.26
 # die outright on a Mac, at a line that is only there to satisfy an import sam3
 # forgot to declare. Marked as Linux, macOS simply skips it.
 psutil>=5.9.0
+# Finds the cameras of a picture set before a Gaussian splat is trained from it (train_splat from a viewer
+# Dataset or a folder of pictures; agentY-core splat_images.py). BSD-3; wheels for Windows, Linux x86_64 and
+# Apple Silicon only (an Intel Mac skips it: that source then says pycolmap is missing).
+pycolmap>=4.0 ; sys_platform != "darwin" or platform_machine == "arm64"
 triton-windows>=3.7.1 ; sys_platform == "win32"
 triton>=3.0.0 ; sys_platform == "linux"
 # GPU torch is NOT resolvable from PyPI on Windows (the win_amd64 wheel there is

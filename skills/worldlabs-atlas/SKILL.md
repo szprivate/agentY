@@ -102,6 +102,10 @@ so say what you are about to spend (one call = one task) and do not loop.
      the viewer. It returns `"running"` when it takes longer than `wait_s`: tell the user, then
      `splat_training_status(name, wait_s=...)` finishes it. Do not start it twice. It keeps every view it is
      given: leave out the ones `atlas_views_to_splat(dry_run=true)` reports as disagreeing.
+   - **From the user's own pictures** (photos or film frames, no world): `train_splat(source=<Dataset name or
+     picture folder>)` finds the cameras with COLMAP first (status `stage` "posing", minutes on the CPU), then
+     trains. Needs 8+ overlapping pictures, better 40-200, all round the subject. The user can also start it in
+     the viewer's 3D space: World > Train Gaussian splat…
    A splat from the first picture alone (or a few views) is a flat shell: capture first.
 
 Other tools: `atlas_rebuild_world_mesh` (free, offline: finer/lighter mesh, cut the sky with
