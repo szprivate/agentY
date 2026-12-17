@@ -28,6 +28,7 @@ Operations, applied in order, all or nothing::
 from __future__ import annotations
 
 import copy
+import re
 
 from agenty_core.tools.assembly_deterministic import (
     describe_input_names as _describe_names,
@@ -782,6 +783,34 @@ def replacement_ops(graph: dict, node_id: str, class_type: str, object_info: dic
                   {"op": "add", "class_type": class_type, "ref": "new", "id": nid, "at": nid,
                    "params": {**out["carried"], **params}}] + connects
     out["ok"] = True
+    return out
+
+
+GROUP_NAME_WORDS = 2
+GROUP_NAME_CHARS = 24
+
+
+def group_name(text) -> str:
+    """The agent's name for a group box on the canvas, held to one or two words.
+
+    "Hires fix pass for the face" -> "Hires fix". Punctuation at the edges of a
+    word goes. ``""`` for nothing usable, or for a name that looks like one of
+    the panel's own (``agent_3``, "agent outputs"): the panel then numbers the
+    group agent_N as before. The panel cuts the name the same way
+    (agent_layout.js ``cleanGroupName``), so a long name never reaches the canvas.
+    """
+    words = []
+    for w in str(text or "").split():
+        w = re.sub(r"^[\W_]+|[\W_]+$", "", w)
+        if w:
+            words.append(w)
+        if len(words) == GROUP_NAME_WORDS:
+            break
+    out = " ".join(words)
+    if len(out) > GROUP_NAME_CHARS:
+        out = (words[0] if words else "")[:GROUP_NAME_CHARS]
+    if not out or out.lower() == "agent outputs" or re.fullmatch(r"agent_\d+", out, re.I):
+        return ""
     return out
 
 

@@ -3006,7 +3006,7 @@ class Pipeline:
             return json.dumps(out)
 
         @_tool
-        async def edit_canvas_graph(ops: list | str, reason: str = "") -> str:
+        async def edit_canvas_graph(ops: list | str, reason: str = "", group_name: str = "") -> str:
             """Change the STRUCTURE of the graph open on the canvas: add nodes and wire them.
 
             The edit for anything values alone can't do — "add a hires-fix pass",
@@ -3035,9 +3035,15 @@ class Pipeline:
             The result gives each new node's id and lists any required input still
             unwired — a graph with one of those will not run, so finish the wiring.
 
+            Two or more new nodes are laid out together in a group box on the canvas.
+
             Args:
                 ops: The operations, as above.
                 reason: One line on what the edit does, shown to the user.
+                group_name: The title of that group box: ONE or TWO words saying
+                    what the nodes do ("Upscale", "Face fix", "Hires pass").
+                    Longer names are cut to two words; leave it empty and the
+                    box is numbered agent_1, agent_2, ...
             """
             _held = self._canvas_lease_refusal()
             if _held:
@@ -3107,7 +3113,7 @@ class Pipeline:
             self._canvas_edit_rejected = None
             self._canvas_graph = res["graph"]
             _pid = _push_patch({"op": "edit_graph", "ops": res["ops"], "reason": str(reason or "").strip(),
-                                "duplicate_sources": _dup})
+                                "duplicate_sources": _dup, "group_name": _ce.group_name(group_name)})
             _ack = {}
             _bad = await _patch_unconfirmed(_pid, _ack)
             if _bad:
@@ -3892,7 +3898,7 @@ class Pipeline:
 
         @_tool
         async def insert_workflow_into_canvas(workflow_path: str, reason: str = "",
-                                              hook_node_id: str = "") -> str:
+                                              hook_node_id: str = "", group_name: str = "") -> str:
             """Put a workflow you built INTO the graph the user has open - every node
             and every wire of it, beside what is already there.
 
@@ -3915,6 +3921,10 @@ class Pipeline:
                 hook_node_id: In a hook run, the make_workflow hook this workflow
                     was built for. It is then placed beside that hook, and a
                     large workflow is folded into one subgraph node.
+                group_name: The title of the group box the workflow lands in: ONE
+                    or TWO words saying what it does ("Upscale", "Face fix",
+                    "Product shot"). Longer names are cut to two words; leave it
+                    empty and the box is numbered agent_1, agent_2, ...
             """
             _held = self._canvas_lease_refusal()
             if _held:
@@ -3949,8 +3959,12 @@ class Pipeline:
                                    "note": "Nothing was changed on the canvas."})
             self._canvas_graph = res["graph"]
             # `block`: lay it out the way the agent's own workflows are laid out,
-            # below what is on the canvas, in a group of its own (agent_1, agent_2…).
+            # below what is on the canvas, in a group of its own - named by
+            # group_name (one or two words), else agent_1, agent_2…
             _block = _ce.block_layout(_built, res["added"])
+            _gname = _ce.group_name(group_name)
+            if _block and _gname:
+                _block = {**_block, "name": _gname}
             _hid = str(hook_node_id or "").strip()
             _hook = next((h for h in (self._canvas_hooks or [])
                           if str(h.get("hook_node_id")) == _hid), None) if _hid else None
@@ -3995,7 +4009,7 @@ class Pipeline:
                 "status": "applied", "nodes_added": n_add, "wires_set": n_wire,
                 "node_ids": {n: res["graph"][n]["class_type"] for n in res["touched"] if n in res["graph"]},
                 "message": "The workflow is in the user's open graph, fully wired, laid out below what "
-                           "was there in a group of its own (agent_1, agent_2, …); Ctrl+Z undoes it. "
+                           f"was there in a group of its own ({_gname or 'agent_1, agent_2, …'}); Ctrl+Z undoes it. "
                            "To generate its result, call run_workflow_now(workflow_path): it runs "
                            "these nodes as they are ON THE CANVAS at that moment, so change values "
                            "there (set_canvas_node_params) and run again - never rebuild for a "
