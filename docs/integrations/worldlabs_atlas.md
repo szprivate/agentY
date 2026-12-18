@@ -234,6 +234,14 @@ all round; frames of a slow walk-round film work well. The viewer's 3D space sta
 ("Train Gaussian splat…") through the host route `/agentY/splat_train` (`src/utils/splat_train_jobs.py`).
 Measured (2026-12-15, cloud CPU): 32 rendered pictures at 640x480 posed in 31 s, all 32 placed.
 
+Pictures are scaled to 1600 px on the long side before training (the cameras with them): full-size phone photos
+cost memory for no visible gain.
+
+**On the Farm.** `train_splat(..., on_farm=True)` (the viewer dialog's "Train on: Farm") trains on a ready
+machine of the Farm (`docs/setup/farm.md`) instead of this computer's GPU. The cameras are still found here; the
+dataset then goes to the machine's farm helper, Brush trains there, and the splat comes back into the job folder
+like a local run. See the Farm page for what the machine needs.
+
 Measured (2026-10-21, RTX 5090, 41 views at 1280x720): 3,000 steps in 1 min 42 s (2.3 M splats), 30,000 steps
 about 30 min with ComfyUI's models still on the GPU (free them: the tool does). The restaurant from one picture:
 people removed with Qwen-Image-Edit 2511, 41 views, splat holds up all round; mirrors and window glass smear.

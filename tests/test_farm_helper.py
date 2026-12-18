@@ -4,6 +4,7 @@ import importlib.util
 import io
 import os
 import sys
+import tarfile
 import tempfile
 import time
 import types
@@ -138,6 +139,91 @@ class FarmHelper(unittest.TestCase):
             out = self.run_app(app, fn)
         self.assertEqual((vol / "models" / "loras" / "s.safetensors").read_bytes(), data)
         self.assertEqual(out["files"], [{"folder": "loras", "name": "s.safetensors", "bytes": 300}])
+
+
+FAKE_BRUSH = """#!/bin/sh
+# fake Brush: <data> [flags...] --export-path <out>
+data="$1"; shift
+while [ $# -gt 0 ]; do [ "$1" = "--export-path" ] && out="$2"; shift; done
+echo "training on $(ls "$data" | tr '\\n' ' ')"
+mkdir -p "$out/eval_50" && echo png > "$out/eval_50/000_eval.png"
+echo ply > "$out/export_100.ply"
+echo done
+"""
+
+
+@unittest.skipIf(web is None or os.name == "nt", "aiohttp not installed / no sh")
+class FarmHelperSplat(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.mod, self.app = load_helper(root / "models", "")
+        brush = root / "brush_app"
+        brush.write_text(FAKE_BRUSH)
+        brush.chmod(0o755)
+        self.mod.BRUSH = str(brush)
+        self.mod.SPLAT_DIR = root / "splats"
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as tf:
+            for name, data in (("transforms.json", b"{}"), ("images/0001.jpg", b"jpg")):
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                tf.addfile(info, io.BytesIO(data))
+        self.tar = buf.getvalue()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_app(self, fn):
+        async def go():
+            async with TestClient(TestServer(self.app)) as c:
+                return await fn(c)
+        return asyncio.run(go())
+
+    def test_upload_train_report_and_hand_back(self):
+        async def fn(c):
+            up = await (await c.post("/farm/splat/upload?job=hall", data=self.tar)).json()
+            bad = await c.post("/farm/splat/start", json={"job": "hall", "args": ["--total-steps", "100", "/etc/passwd"]})
+            ok = await c.post("/farm/splat/start", json={"job": "hall", "args": ["--total-steps", "100",
+                                                                                  "--eval-save-to-disk"]})
+            for _ in range(100):
+                st = await (await c.get("/farm/splat?job=hall")).json()
+                if st["state"] != "running":
+                    break
+                await asyncio.sleep(0.05)
+            files = await (await c.get("/farm/splat/files?job=hall")).json()
+            ply = await (await c.get("/farm/splat/file?job=hall&name=export_100.ply")).read()
+            escape = await c.get("/farm/splat/file?job=hall&name=../brush.log")
+            later = await (await c.get("/farm/splat?job=hall&log_from=" + str(st["log_size"]))).json()
+            await c.post("/farm/splat/clean", json={"job": "hall"})
+            return up, bad.status, ok.status, st, files, ply, escape.status, later
+        up, bad, ok, st, files, ply, escape, later = self.run_app(fn)
+        self.assertEqual(up["files"], 2)
+        self.assertEqual((bad, ok), (400, 200))
+        self.assertEqual((st["state"], st["evals"], st["exports"]), ("done", [50], [100]))
+        self.assertIn("training on images transforms.json", st["log"])
+        self.assertEqual(later["log"], "")
+        self.assertEqual(files["files"], ["eval_50/000_eval.png", "export_100.ply"])
+        self.assertEqual((ply, escape), (b"ply\n", 404))
+        self.assertFalse((self.mod.SPLAT_DIR / "hall").exists())
+
+    def test_bad_names_and_unsafe_tars_are_refused(self):
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as tf:
+            info = tarfile.TarInfo("../../evil.txt")
+            info.size = 1
+            tf.addfile(info, io.BytesIO(b"x"))
+
+        async def fn(c):
+            name = await c.post("/farm/splat/upload?job=../x", data=self.tar)
+            evil = await c.post("/farm/splat/upload?job=hall", data=buf.getvalue())
+            none = await c.post("/farm/splat/start", json={"job": "other", "args": []})
+            helper = await (await c.get("/farm/helper")).json()
+            return name.status, evil.status, none.status, helper
+        name, evil, none, helper = self.run_app(fn)
+        self.assertEqual((name, evil, none), (400, 400, 404))
+        self.assertEqual((helper["version"], helper["splat"]), (3, True))
+        self.assertFalse((Path(self.tmp.name) / "evil.txt").exists())
 
 
 if __name__ == "__main__":

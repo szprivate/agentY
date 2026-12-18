@@ -16,10 +16,10 @@ class FakeCore:
         self.statuses, self.start_error = list(statuses), start_error
         self.started, self.stopped, self.status_calls = None, [], []
 
-    def start_training(self, *a):
+    def start_training(self, *a, **kw):
         if self.start_error:
             raise self.SplatError(self.start_error, "dependency")
-        self.started = a
+        self.started, self.started_kw = a, kw
 
     def splat_training_status(self, name, wait_s=0, open_in_viewer=True):
         self.status_calls.append((name, open_in_viewer))
@@ -78,6 +78,32 @@ class SplatTrainJobTests(unittest.TestCase):
         self.assertEqual(core.stopped, ["hall"])
         time.sleep(0.05)
         self.assertEqual(jobs.public(jobs.get(jid))["state"], "stopped")
+
+    def test_on_the_farm(self):
+        core = FakeCore([{"status": "running", "stage": "uploading", "message": "Sending 40 MB of pictures to vast-1"},
+                         {"status": "running", "stage": "training", "step": 700, "steps": 7000},
+                         {"status": "ok", "splat": "/s/hall.ply"}])
+        phases = []
+        jobs = SplatTrainJobs(core=core, sleep=lambda s: phases.append(jobs.public(next(iter(jobs._jobs.values())))["phase"]))
+        out = jobs.start({"dataset": "hall", "quality": "quick", "where": "farm", "machine": "m12;rm"})
+        done = wait(jobs, out["id"])
+        self.assertEqual((done["state"], done["where"]), ("done", "farm"))
+        self.assertEqual(core.started_kw, {"where": "farm", "machine": "m12rm"})
+        self.assertEqual(phases[:2], ["Sending 40 MB of pictures to vast-1", "Training on the Farm: step 700 of 7,000"])
+
+    def test_local_by_default_and_an_old_core_is_named(self):
+        core = FakeCore([{"status": "ok", "splat": "/s/hall.ply"}])
+        jobs = SplatTrainJobs(core=core, sleep=lambda s: None)
+        wait(jobs, jobs.start({"dataset": "hall"})["id"])
+        self.assertEqual(core.started_kw, {})
+
+        class OldCore(FakeCore):
+            def start_training(self, *a):
+                self.started = a
+        jobs = SplatTrainJobs(core=OldCore([{}]), sleep=lambda s: None)
+        done = wait(jobs, jobs.start({"dataset": "hall", "where": "farm"})["id"])
+        self.assertEqual(done["state"], "error")
+        self.assertIn("newer agentY", done["message"])
 
 
 if __name__ == "__main__":
