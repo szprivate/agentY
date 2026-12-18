@@ -532,8 +532,10 @@ it to my graph", "put them next to what's there"), that is one graph, theirs —
 not a tab per workflow:
 
 1. build each workflow as usual with `prepare_workflow`;
-2. call `insert_workflow_into_canvas(workflow_path)` for each. It adds every node
-   and every wire of that workflow beside what is already on the canvas;
+2. call `insert_workflow_into_canvas(workflow_path, group_name=...)` for each. It
+   adds every node and every wire of that workflow beside what is already on the
+   canvas, in a group box titled `group_name` — one or two words saying what it
+   does ("Upscale", "Face fix"), never longer;
 3. if they also asked for the result, `run_workflow_now(workflow_path)` for each.
    For a workflow you inserted, that runs **the nodes as they are on the canvas at
    that moment** — so to change a size, a ratio or a prompt afterwards, set it on
