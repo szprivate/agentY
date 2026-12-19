@@ -4027,7 +4027,7 @@ class Pipeline:
             ``<Sequence>/<Shot>/<images|videos>/v###/<shot>_v###_<suffix>``.
 
             The sequence and shot normally come from the canvas (an AYON context
-            node or an ``agentY context`` node - see the ``[OUTPUT CONTEXT]``
+            node or the Image Viewer top bar - see the ``[OUTPUT CONTEXT]``
             note). You supply the ``suffix``: one or two words for what the file
             IS in this job - ``startframe``, ``endframe``, ``hero_ref``. Call it
             before running the workflow. The folders and the version number are
@@ -8034,12 +8034,12 @@ class Pipeline:
         except Exception:  # noqa: BLE001
             pass
         # Sequence / shot named on the canvas (an AYON context node, else an
-        # agentY context node): where this turn's files go and what they are called.
+        # Image Viewer top bar): where this turn's files go and what they are called.
         try:
             from src.utils import output_context as _oc
             _ctx = _oc.from_canvas(canvas_prompt)
             if _ctx:
-                _oc.set_current(sequence=_ctx["sequence"], shot=_ctx["shot"], source=_ctx["source"])
+                _oc.set_current(**_ctx)
         except Exception as exc:  # noqa: BLE001
             if self._verbose:
                 print(f"pipeline: could not read the output context ({exc})")

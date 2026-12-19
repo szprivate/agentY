@@ -52,6 +52,12 @@ class Scoped(unittest.TestCase):
 
 class ReadingTheCanvas(unittest.TestCase):
 
+    def test_viewer_metadata(self):
+        node = {"_meta": {"imageViewerContext": {"base": "work/show", "sequence": "sq", "shot": "sh"}}}
+        self.assertEqual(oc.shot_root(oc.from_canvas({"1": node})), "work/show/sq/sh")
+        self.assertEqual(oc.shot_root(oc.from_canvas({"1": node, "2": AYON})), "work/show/spec/spec_0210")
+
+
     def test_an_agenty_context_node_names_sequence_and_shot(self):
         self.assertEqual(oc.from_canvas({"5": OURS}),
                          {"sequence": "characters", "shot": "male_lead", "source": "agentY context node 5"})

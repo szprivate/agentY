@@ -9,7 +9,7 @@ saved under ComfyUI's output folder in bEpic's layout, the one ``bepicSetPath`` 
 
 The context comes from the canvas: an AYON context node if the graph has one
 (the last two segments of its folder path are sequence and shot, as in Get Path
-(AYON)), otherwise an ``agentY context`` node. The agent can also set or change
+(AYON)), otherwise the Image Viewer top bar. The agent can also set or change
 it for part of a run (``name_outputs``), which is how one request writes into
 several shots or assets. The suffix says what the file is ("startframe"); the
 version is the next one that has no such file yet.
@@ -102,11 +102,25 @@ def from_canvas(prompt: dict | None) -> dict:
     """``{sequence, shot, source}`` for the graph, or ``{}`` when it names none."""
     if not isinstance(prompt, dict):
         return {}
+    settings = next((meta["imageViewerContext"] for node in prompt.values()
+                     if isinstance(node, dict) and isinstance(meta := node.get("_meta"), dict)
+                     and isinstance(meta.get("imageViewerContext"), dict)), None)
+    extra = {}
+    if settings:
+        base = settings.get("base")
+        if isinstance(base, str) and base and all(
+                part.strip() and not part.endswith((".", " ")) and not re.search(r'[\\:<>"|?*\x00]', part)
+                for part in base.split("/")):
+            extra["base"] = base
     ayon = _ayon_context(prompt)
     if ayon is not None:
         seq, shot = split_folder_path(ayon_folder_path(ayon))
         if shot:
-            return {"sequence": slug(seq), "shot": slug(shot), "source": "AYON context node"}
+            return {"sequence": slug(seq), "shot": slug(shot), "source": "AYON context node", **extra}
+    if settings is not None:
+        shot = slug(settings.get("shot"))
+        return {"sequence": slug(settings.get("sequence")), "shot": shot,
+                "source": "Image Viewer", **extra} if shot else {}
     for nid, node in prompt.items():
         if isinstance(node, dict) and node.get("class_type") == CONTEXT_CLASS:
             inputs = node.get("inputs") or {}
@@ -133,9 +147,11 @@ def current() -> dict:
         return {}
 
 
-def set_current(sequence=None, shot=None, suffix=None, source: str = "") -> dict:
+def set_current(sequence=None, shot=None, suffix=None, source: str = "", base=None) -> dict:
     """Set or change parts of the context; ``None`` leaves a part as it is."""
     ctx = _scope().slot(_SLOT, dict)
+    if base is not None:
+        ctx["base"] = base
     if sequence is not None:
         ctx["sequence"] = slug(sequence)
     if shot is not None:
@@ -156,7 +172,7 @@ def active(ctx: dict | None = None) -> bool:
 
 def shot_root(ctx: dict) -> str:
     """``<Sequence>/<Shot>`` - the shot's folder under the output folder."""
-    return "/".join(p for p in (ctx.get("sequence", ""), ctx.get("shot", "")) if p)
+    return "/".join(p for p in (ctx.get("base", ""), ctx.get("sequence", ""), ctx.get("shot", "")) if p)
 
 
 def _file_stem(ctx: dict) -> str:

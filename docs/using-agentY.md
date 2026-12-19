@@ -535,9 +535,9 @@ Each output node is titled with the role, gets an `agentY add tag` node, and a
 small `.agenty.json` file is written into the `agent_metadata` folder next to the
 media so the agent knows later what it is. In a batch, each variant is named after the value that made it.
 
-### Where the files go: the `agentY context` node
+### Where the files go: Image Viewer context
 
-Add an **`agentY context`** node and set **sequence / asset** and **shot**. Every
+Click **Set context** in the Image Viewer top bar. Enter a shot, an optional sequence and an optional base folder under output. Every
 file the agent produces is then saved under ComfyUI's output folder in the bEpic
 layout (the one `bepicSetPath` / *Get Path (AYON)* build):
 
@@ -566,8 +566,8 @@ e.g.  spec/spec_0210/images/v003/spec_0210_v003_startframe_00001_.png
   character and the woman"*): the agent names each generation for its own shot.
 - A save node whose prefix you wired, or which already names a folder of its own,
   is left as it is.
-- No context node: files go to `agent/images`, `agent/videos`, … as before.
-  Bypass or mute the node to switch the rule off.
+- Without a shot: files go to `agent/images`, `agent/videos`, … as before.
+  Clear the manual fields and mute or bypass AYON to switch the rule off.
 
 Nothing needs wiring; it applies to chat requests and hook runs alike.
 
