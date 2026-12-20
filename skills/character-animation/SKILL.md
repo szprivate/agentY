@@ -1,10 +1,26 @@
 ---
 name: character-animation
-description: Rig and animate a character in the ComfyUI Image Viewer's 3D space - controls on a skinned model, auto-rig a model with no skeleton (UniRig), AI motion from a text prompt and AI in-betweens between keyed poses (NVIDIA Kimodo), feet pinned to the floor, motion restyled ("make the walk sneaky"), motion from a film, lip sync from a sound, AI takes on animation layers, constraints, the pose library, FBX / Alembic export. Use for "make the walk look tired", "restyle this as a march", "copy the dance from this video onto the hero", "lip sync her to this line", "put that on a new layer", "constrain the cup to his right hand", "save this pose", "apply the run pose", "pose him sitting with arms crossed", "make her kneel", "pose him like in this photo", "put her hand on the floor", "rig this character", "add controls", "auto-rig the creature", "make him walk forward and wave", "animate the hero from frame 0 to 96", "fill in the motion between my two poses", "in-between these keys", "clean up the foot sliding", "export the character as FBX / Alembic", "turn the takes into clips", "render a turntable of each clip", "add a camera looking at him", "key the cube at frame 24", "playblast the shot", "export the scene as USD".
+description: Rig a car, drive along a motion path with drift, suspension and terrain contact, or rig and animate a character in the ComfyUI Image Viewer's 3D space - controls on a skinned model, auto-rig a model with no skeleton (UniRig), AI motion from a text prompt and AI in-betweens between keyed poses (NVIDIA Kimodo), feet pinned to the floor, motion restyled ("make the walk sneaky"), motion from a film, lip sync from a sound, AI takes on animation layers, constraints, the pose library, FBX / Alembic export. Use for "make the walk look tired", "restyle this as a march", "copy the dance from this video onto the hero", "lip sync her to this line", "put that on a new layer", "constrain the cup to his right hand", "save this pose", "apply the run pose", "pose him sitting with arms crossed", "make her kneel", "pose him like in this photo", "put her hand on the floor", "rig this character", "add controls", "auto-rig the creature", "make him walk forward and wave", "animate the hero from frame 0 to 96", "fill in the motion between my two poses", "in-between these keys", "clean up the foot sliding", "export the character as FBX / Alembic", "turn the takes into clips", "render a turntable of each clip", "add a camera looking at him", "key the cube at frame 24", "playblast the shot", "export the scene as USD".
 allowed-tools: animate_character animate_scene render_turntables get_viewer_state show_in_viewer
 ---
 
-# Characters in the 3D space
+# Cars and characters in the 3D space
+
+For a vehicle or motion path, use `animate_scene` on the open 3D scene. Start with `scene_info` and
+`car_info` to check model names, the forward axis, separate wheel parts and any recorded take.
+
+1. `animate_scene("car_rig", {"item":"Car","target":"new","terrain":"auto","follow":65,"drift":35,"suspension":55})`
+   creates a locator from the car's position keys. Reuse an existing locator by name or ID when available.
+   Check the returned wheel IDs. Supply `wheels` in front-left, front-right, rear-left, rear-right order
+   if needed. A fused mesh needs separate wheel parts first.
+2. `animate_scene("motion_path", {"item":"Car","points":[[0,0,0],[0,0,8],[6,0,14]],"from":0,"to":72})`
+   replaces keys in the given range on the live car's locator. Use parent-space XYZ, Y up. Leave time to settle.
+   The same action works on other items. Set `forward` to an axis such as `"+Z"` for yaw along the path.
+3. Preview and tune with `car_rig`. For a requested recording use `car_record` with the car item.
+   Recording replaces the current take. Returning to live with `live:true` discards it.
+   Terrain contact stays live. Use `car_remove` to remove the rig and keep the locator.
+
+## Characters
 
 Everything happens in the viewer's open 3D scene (the browser must be open on it). `get_viewer_state()`
 lists the scene's `characters`: name, whether each has a skeleton, a rig (humanoid or FK), and keyed frames.

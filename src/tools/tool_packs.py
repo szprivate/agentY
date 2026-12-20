@@ -102,7 +102,8 @@ PACKS: dict[str, tuple[str, tuple[str, ...]]] = {
                 "atlas_render_view", "atlas_open_in_viewer", "atlas_chisel", "atlas_chisel_world", "atlas_capture_around", "train_splat",
                 "splat_training_status", "atlas_views_to_splat", "marble_create_world", "marble_export",
                 "echo_create_world", "echo_export")),
-    "characters": ("rig and animate a character in the viewer's 3D scene: controls (FK / IK), auto-rig a model with "
+    "characters": ("3D car rigs, locator follow, drift, suspension, terrain contact and motion paths; "
+                   "rig and animate a character in the viewer's 3D scene: controls (FK / IK), auto-rig a model with "
                    "no skeleton (UniRig), AI motion from text and AI in-betweens between keyed poses (Kimodo), pin the "
                    "feet, export FBX / Alembic / USD; the 3D scene around it: clips in the Clip Sequencer, cameras, a "
                    "turntable of each clip, renders and playblasts, keys, layers, IK/FK, set-driven keys (read the "
