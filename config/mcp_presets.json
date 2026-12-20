@@ -1188,6 +1188,34 @@
       "notes": ""
     },
     {
+      "id": "higgsfield",
+      "name": "Higgsfield",
+      "category": "Image / Video services",
+      "description": "Generate images and videos with your Higgsfield account.",
+      "server": {
+        "enabled": true,
+        "transport": "http",
+        "url": "https://mcp.higgsfield.ai/mcp",
+        "auth": "oauth"
+      },
+      "env_keys": [],
+      "requires": [],
+      "setup_steps": "",
+      "default_selected": false,
+      "notes": "Sign in with Higgsfield in your browser. No API key required.",
+      "setup": [
+        {
+          "id": "entry",
+          "type": "ensure_entry"
+        },
+        {
+          "id": "test",
+          "type": "test",
+          "timeout": 60
+        }
+      ]
+    },
+    {
       "id": "comfy-cloud",
       "name": "Comfy Cloud",
       "category": "Image / Video services",

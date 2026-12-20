@@ -270,7 +270,7 @@ class Tools(Tmp):
     def test_ensure_tool_found_missing_old(self):
         steps = [{"id": "t", "type": "ensure_tool", "tool": "uv"}]
         self.assertEqual(self.status(self.run_recipe(steps, which=lambda n: "/x/uv"))["t"], "skipped")
-        rep = self.run_recipe(steps, which=lambda n: None)
+        rep = self.run_recipe(steps, which=lambda n: None, platform="win32")
         self.assertEqual(self.status(rep)["t"], "needs_user")
         self.assertIn("winget install -e --id astral-sh.uv", rep["needs_user"][0])
         steps2 = [{"id": "n", "type": "ensure_tool", "tool": "node", "min_version": "24"}]
@@ -723,6 +723,21 @@ class InstallPreset(Tmp):
         p = {**preset([{"id": "entry", "type": "ensure_entry"}]), "local": True, "approved_hash": "bad"}
         out, status = mpi.install_preset("demo", {}, preset=p, **self.host())
         self.assertEqual(status, 403)
+
+    def test_higgsfield_waits_for_browser_login_without_a_chat_turn(self):
+        host = self.host()
+        host["test_server"] = lambda *args: {"ok": False, "needs_auth": True, "error": "Sign in"}
+        start_turn = mock.Mock()
+        out, status = mpi.install("higgsfield", {}, root=self.tmp / "r", config_path=self.cfg,
+                                  start_turn=start_turn, **host)
+        self.assertEqual(status, 200)
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["state"], "added")
+        self.assertTrue(out["test"]["needs_auth"])
+        self.assertEqual(host["load_config"]()["servers"]["higgsfield"], {
+            "enabled": True, "transport": "http", "auth": "oauth", "url": "https://mcp.higgsfield.ai/mcp"})
+        host["update_env"].assert_not_called()
+        start_turn.assert_not_called()
 
     def test_failed_step_starts_a_fallback_turn_with_the_report(self):
         p = preset([{"id": "x", "type": "run", "cmd": ["fail"]}, {"id": "entry", "type": "ensure_entry"}])

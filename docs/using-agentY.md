@@ -1487,7 +1487,16 @@ You set a few **tiers**; every role inherits from one:
 agentY can use tools from external **MCP** servers. Manage them under
 **Settings ▸ Costs & MCP servers**; they are stored in `config/mcp.json`.
 
-**Adding one:**
+For **Higgsfield**, choose **Add from presets… ▸ Higgsfield ▸ Add & connect**
+and sign in in your browser. No API key is required.
+
+For another server with browser sign-in, choose **+ Custom connector**, enter
+a name and the server URL (for example `mcp.higgsfield.ai/mcp`), then click
+**Add & connect**. This saves the connector immediately. If sign-in is
+interrupted, click **Authorize…** on the saved server. Restart the agent to
+load the tools.
+
+**Adding a command, JSON config or API-key server**
 
 1. **+ Add MCP server** and paste the server's address, its start command, or its
    JSON config.
