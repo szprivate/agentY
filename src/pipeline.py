@@ -889,7 +889,7 @@ class Pipeline:
         self._fix_agent: Agent | None = None
         # Build-from-scratch specialist (template.name == "build_new"). Lazy.
         self._generate_agent: Agent | None = None
-        # Walkable-worlds specialist (ComfyUI-bEpicWorlds). Lazy.
+        # Walkable-worlds specialist (ComfyUI Image Viewer). Lazy.
         self._world_builder_agent: Agent | None = None
         self._search_web_agent: Agent = scout_agent or create_search_web_agent()
         # Orchestrator (the free-agent entry point) + its delegation tools. The

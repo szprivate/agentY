@@ -3452,7 +3452,7 @@ _KNOWN_ENV_KEYS = [
     "HF_TOKEN", "ANTHROPIC_API_KEY", "COMFYUI_API_KEY",
     "DASHSCOPE_API_KEY", "DASHSCOPE_BASE_URL",
     "DASHSCOPE_PAYG_API_KEY", "DASHSCOPE_PAYG_BASE_URL",
-    "WORLDLABS_API_KEY", "WLT_MARBLE_API_KEY",
+    "WORLDLABS_API_KEY",
     # SpAItial Echo, the second world generator
     "SPAITIAL_API_KEY", "SPAITIAL_BASE_URL",
     # GPU providers of the viewer's Farm space (agenty_core.utils.gpu_pool); the URLs are optional overrides
@@ -3509,9 +3509,6 @@ _BUILTIN_SERVICES = [
      "help_url": "https://huggingface.co/settings/tokens"},
     {"id": "worldlabs", "label": "World Labs", "key_env": "WORLDLABS_API_KEY",
      "help_url": "https://platform.worldlabs.ai/api-keys"},
-    {"id": "worldlabs_marble", "label": "World Labs Marble (World API)", "key_env": "WLT_MARBLE_API_KEY",
-     "help_url": "https://platform.worldlabs.ai/api-keys",
-     "hint": "The Marble World API (splat worlds) is a separate service from Atlas and refuses the Atlas key; create a World API key on the platform. Its credits are separate too."},
     {"id": "spaitial", "label": "SpAItial Echo", "key_env": "SPAITIAL_API_KEY", "url_env": "SPAITIAL_BASE_URL",
      "default_url": "https://api.spaitial.ai",
      "help_url": "https://developers.spaitial.ai",

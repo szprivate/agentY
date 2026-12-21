@@ -2093,7 +2093,7 @@ def create_world_builder_agent(
 ) -> Agent:
     """Create the World Builder — walkable 3D worlds from reference pictures.
 
-    Drives the ComfyUI-bEpicWorlds pack: builds a world from a picture, puts the
+    Drives Worlds in ComfyUI Image Viewer: builds a world from a picture, puts the
     picture's own objects (SAM3 + Hunyuan3D) and surfaces (Chord) into it,
     matches its look to the picture, and works through the notes the user pins
     while walking it. Its tools are in ``src/tools/worlds.py``.
@@ -2104,7 +2104,8 @@ def create_world_builder_agent(
     ``extra_tools`` are tools bound elsewhere — the pipeline passes its
     ``request_workflow`` (the workflow researcher, for jobs no world tool does).
     """
-    from src.tools.worlds import WORLD_TOOLS
+    from agenty_core.tools.worlds import WORLD_TOOLS, set_image_analyzer
+    from strands import tool
     from src.tools import analyze_image
 
     if ollama_model and llm is None:
@@ -2113,7 +2114,8 @@ def create_world_builder_agent(
     _settings_llm, _settings_model = _parse_llm_setting(_raw)
     resolved_llm = llm or _settings_llm or "claude"
     system_prompt = _load_system_prompt("world_builder")
-    tools = [*WORLD_TOOLS, analyze_image, *(extra_tools or [])]
+    set_image_analyzer(analyze_image)
+    tools = [*(tool(fn) for fn in WORLD_TOOLS), analyze_image, *(extra_tools or [])]
     if resolved_llm == "ollama":
         agent = _make_agent(
             role="world_builder",

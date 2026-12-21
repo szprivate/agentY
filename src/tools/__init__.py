@@ -213,8 +213,6 @@ from agenty_core.tools.atlas_capture import atlas_capture_around  # noqa: F401,E
 from agenty_core.tools.splat_train import train_splat, splat_training_status  # noqa: F401,E402
 # A splat built by World Labs from an Atlas world's posed views (posedImages2Splats; paid, consistency-checked).
 from agenty_core.tools.atlas_splat import atlas_views_to_splat  # noqa: F401,E402
-# World Labs Marble: a ready splat world from pictures (no training), SPZ / PLY export.
-from agenty_core.tools.worldlabs_marble import marble_create_world, marble_export  # noqa: F401,E402
 # SpAItial Echo: a second world generator (one picture, a panorama or a prompt -> a splat world; paid).
 from agenty_core.tools.spaitial_echo import echo_create_world, echo_export  # noqa: F401,E402
 # Rebuild a model in Blender / Maya / Houdini from ONE script file, and check its proportions against a
@@ -331,8 +329,6 @@ _SHARED_CORE_TOOLS = [
     "atlas_capture_around", "train_splat", "splat_training_status",
     # a splat built by World Labs from the posed views (posedImages2Splats)
     "atlas_views_to_splat",
-    # World Labs Marble: splat worlds from pictures, SPZ / PLY export
-    "marble_create_world", "marble_export",
     # SpAItial Echo: splat worlds from one picture / a panorama / a prompt, mesh export
     "echo_create_world", "echo_export",
     # modelling from a reference photo in Blender / Maya / Houdini: one build script, a numeric silhouette check
@@ -755,8 +751,6 @@ ORCHESTRATOR_TOOLS: list = [
     train_splat,           # Gaussian splat from posed views (an Atlas world), trained locally with Brush
     splat_training_status, # check on / finish a splat training
     atlas_views_to_splat,  # World Labs builds the splat from an Atlas world's posed views (paid; preferred over Brush)
-    marble_create_world,   # World Labs Marble: pictures (or an Atlas world) -> a ready splat world (paid; dry_run prices it)
-    marble_export,         # Marble world files: SPZ / PLY at a resolution, collider mesh
     echo_create_world,     # SpAItial Echo: one picture / a panorama / a prompt -> a splat world (paid; dry_run prices it)
     echo_export,           # Echo world files: the splat, a mesh / simplified mesh / floorplan export
     lora_dataset_prepare,  # LoRA training: build + caption a dataset (the user approves it before training)

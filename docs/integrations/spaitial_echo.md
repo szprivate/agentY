@@ -1,6 +1,6 @@
 # SpAItial Echo: the second world generator
 
-Beside World Labs (Atlas, Marble, see [worldlabs_atlas.md](worldlabs_atlas.md)) agentY can make a world with
+Beside World Labs (Atlas, see [worldlabs_atlas.md](worldlabs_atlas.md)) agentY can make a world with
 **SpAItial Echo** (SpAItial, Munich): a navigable Gaussian-splat world from **one picture**, a **360
 panorama** or a **text prompt**, with a mesh export if you want one.
 

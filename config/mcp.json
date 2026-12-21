@@ -22,21 +22,6 @@
         "dir": "config/mcp_bundles/blender",
         "signed": false
       }
-    },
-    "bepic_worlds": {
-      "enabled": true,
-      "transport": "stdio",
-      "command": "${PYTHON}",
-      "args": [
-        "-s",
-        "-m",
-        "bepic_worlds.mcp_server"
-      ],
-      "cwd": "${BEPIC_WORLDS_DIR}",
-      "auth": "none",
-      "env": {
-        "COMFYUI_URL": "${COMFYUI_URL}"
-      }
     }
   }
 }
