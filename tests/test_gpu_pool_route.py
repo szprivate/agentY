@@ -1,5 +1,4 @@
-"""GET / POST /agentY/pool: the viewer's Farm space handed to core's gpu_pool, its refusals answered as
-{ok: false, error}, and finished renders delivered to the viewer."""
+"""Agent API for the shared ComfyUI Farm."""
 import unittest
 from unittest import mock
 
@@ -22,17 +21,13 @@ class GpuPoolRoute(unittest.TestCase):
         self.assertEqual((r.status_code, r.get_json()["ok"]), (422, False))
         self.assertIn("VAST_API_KEY", r.get_json()["error"])
 
-    def test_finished_renders_go_to_the_viewer_under_farm(self):
-        from src.utils import agentY_server as srv
+    def test_agent_forwards_to_comfy_without_starting_a_scheduler(self):
         from agenty_core.utils import gpu_pool as gp
-        authorised_client().get("/agentY/pool")
-        self.assertIn(srv._deliver_farm_output, gp.listeners)
-        with mock.patch.object(srv, "_stage_into_comfy_input", return_value="agentY/000_a.png"), \
-                mock.patch.object(srv, "_deliver_elsewhere") as de:
-            srv._deliver_farm_output({"name": "cars"}, {"i": 2}, ["/x/000_a.png", "/x/000_b.mp4"])
-        self.assertEqual([c.args[1] for c in de.call_args_list], ["image", "video"])
-        self.assertEqual(de.call_args_list[0].args[3], "Farm: cars #3")
-
-
-if __name__ == "__main__":
-    unittest.main()
+        c = authorised_client()
+        with mock.patch.object(gp.requests, "request") as send:
+            send.return_value.json.return_value = {"ok": True, "machines": []}
+            self.assertEqual(c.get("/agentY/pool").status_code, 200)
+            self.assertEqual(send.call_args.args[0], "GET")
+            self.assertTrue(send.call_args.args[1].endswith("/imageviewer/farm"))
+            c.post("/agentY/pool", json={"action": "refresh"})
+            self.assertEqual(send.call_args.kwargs["json"], {"action": "refresh"})

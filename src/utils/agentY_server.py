@@ -720,25 +720,6 @@ def _deliver_atlas_render(path: str) -> None:
         logger.warning("could not deliver the Atlas render %s: %s", path, exc)
 
 
-_FARM_KINDS = {".png": "image", ".jpg": "image", ".jpeg": "image", ".webp": "image", ".exr": "image",
-               ".tif": "image", ".tiff": "image", ".mp4": "video", ".webm": "video", ".mov": "video",
-               ".gif": "video", ".glb": "model", ".ply": "model", ".wav": "audio", ".mp3": "audio", ".flac": "audio"}
-
-
-def _deliver_farm_output(job: dict, task: dict, files: list) -> None:
-    """A render that came back from the GPU farm (agenty_core.utils.gpu_pool): staged for ComfyUI and sent to
-    the viewer's History under "Farm", like an Atlas render. No agent turn."""
-    for path in files or []:
-        kind = _FARM_KINDS.get(Path(path).suffix.lower(), "file")
-        try:
-            staged = _stage_into_comfy_input(path)
-            media_sink.note(path, "Farm")
-            _deliver_elsewhere(path, kind, staged, f"Farm: {job.get('name') or 'render'} #{int(task.get('i', 0)) + 1}",
-                               None, "farm", "")
-        except Exception as exc:  # noqa: BLE001 - delivery must never cost the render
-            logger.warning("could not deliver the farm render %s: %s", path, exc)
-
-
 def _deliver_mg_render(path: str) -> None:
     """A finished viewer-asked motion-graphics render, with no turn around it (see mg_render_jobs)."""
     try:
@@ -5386,28 +5367,17 @@ def _build_app():
         except Exception as exc:  # noqa: BLE001
             return jsonify({"ok": False, "error": f"{type(exc).__name__}: {exc}"}), 500
 
-    # The GPU farm (rented vast.ai / RunPod machines and ComfyUIs added by address) for the viewer's Farm space,
-    # through ComfyUI: the provider keys stay here, the viewer only ever sees agenty_core.utils.gpu_pool.state().
-    # GET = the state; POST {action, ...} = offers / rent / start / stop / terminate / add_url / remove / parity /
-    # submit / cancel / retry / remove_job / settings / refresh.
+    # Agent clients share the viewer's ComfyUI-owned farm, including queue and spend limits.
     @app.route("/agentY/pool", methods=["GET", "POST", "OPTIONS"])
     def gpu_pool_route():
         if request.method == "OPTIONS":
             return "", 204
         from agenty_core.utils import gpu_pool as _gp
-        if _deliver_farm_output not in _gp.listeners:
-            _gp.listeners.append(_deliver_farm_output)
-        if request.method == "GET":
-            # Keep the farm's loop going while it has any machine (a stopped one too: it still has to notice when
-            # the machine is destroyed on the provider's site) or a job.
-            st = _gp.state()
-            if st.get("machines") or any(j.get("state") in ("queued", "running") for j in st.get("jobs") or []):
-                _gp.ensure_running()
-            return jsonify({"ok": True, **_gp.state()})
         try:
-            return jsonify({"ok": True, **_gp.action(request.get_json(silent=True) or {})})
+            out = _gp.state() if request.method == "GET" else _gp.action(request.get_json(silent=True) or {})
+            return jsonify({"ok": True, **out})
         except _gp.PoolError as exc:
-            return jsonify({"ok": False, "error": str(exc)}), 422
+            return jsonify({"ok": False, "error": str(exc)}), exc.status
         except (TypeError, ValueError) as exc:
             return jsonify({"ok": False, "error": f"bad request: {exc}"}), 400
         except Exception as exc:  # noqa: BLE001
