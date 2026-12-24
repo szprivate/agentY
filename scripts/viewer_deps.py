@@ -70,7 +70,15 @@ def missing(python: Path, reqs: list[str]) -> list[str]:
     for req in reqs:
         name = re.split(r"[\s<>=!~;\[@]", req, 1)[0]
         module = IMPORT_NAMES.get(name.lower(), name.replace("-", "_"))
-        probe = subprocess.run([str(python), "-c", f"import {module}"], capture_output=True)
+        check = f"import {module}"
+        minimum = re.fullmatch(r"[\w.-]+>=(\d+(?:\.\d+)*)", req)
+        if minimum and module in {"cv2", "cryptography", "aiohttp"}:
+            version = tuple(map(int, minimum[1].split(".")))
+            check += (f"; import re, sys; v=tuple(map(int,re.findall(r'\\d+', {module}.__version__)))"
+                      f"; v >= {version!r} or sys.exit(1)")
+        if module == "cv2":
+            check += "; from cv2 import QRCodeEncoder_create"
+        probe = subprocess.run([str(python), "-c", check], capture_output=True)
         if probe.returncode != 0:
             gone.append(req)
     return gone
@@ -94,6 +102,11 @@ def main(argv: list[str]) -> int:
         print(f"[viewer] Could not find ComfyUI's Python next to {comfy}. Install the viewer's packages")
         print(f"         with ComfyUI's interpreter:  python -m pip install -r \"{req_file}\"")
         return 0
+    # Install native Quest tools on explicit installs, never on a quiet launcher check.
+    hook = viewer / "install.py"
+    if not quiet and hook.is_file() and (viewer / "src" / "vcam_tools.py").is_file():
+        if subprocess.run([str(python), str(hook)]).returncode:
+            print("[viewer] Quest USB setup failed. Continuing with Python packages.")
     gone = missing(python, requirements(req_file))
     if not gone:
         if not quiet:

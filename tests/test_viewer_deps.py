@@ -35,6 +35,19 @@ class LayoutTest(unittest.TestCase):
         _touch(nodes / "comfyui-imageviewer" / "pyproject.toml", 'Repository = "https://github.com/szprivate/ComfyUI-ImageViewer"\n')
         self.assertEqual(vd.find_viewer(nodes), nodes / "comfyui-imageviewer")
 
+    def test_native_camera_install_even_if_packages_present(self):
+        viewer = self.comfy / "custom_nodes" / "viewer"
+        _touch(viewer / "requirements.txt")
+        _touch(viewer / "pyproject.toml", 'Repository = "https://github.com/szprivate/ComfyUI-ImageViewer"')
+        hook = _touch(viewer / "install.py")
+        _touch(viewer / "src" / "vcam_tools.py")
+        python = _touch(self.comfy / ".venv" / "bin" / "python")
+        with mock.patch.object(vd.subprocess, "run", return_value=mock.Mock(returncode=0)) as run:
+            vd.main([str(self.comfy), "--quiet"])
+            run.assert_not_called()
+            vd.main([str(self.comfy)])
+            run.assert_called_once_with([str(python), str(hook)])
+
     def test_python_inside_comfy_venv(self):
         py = _touch(self.comfy / ".venv" / "bin" / "python")
         self.assertEqual(vd.find_comfy_python(self.comfy), py)
